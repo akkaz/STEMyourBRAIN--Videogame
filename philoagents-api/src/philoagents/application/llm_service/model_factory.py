@@ -62,10 +62,16 @@ def get_chat_model(
                     "OPENAI_API_KEY is not set in environment. "
                     "Please add it to your .env file."
                 )
+            if model_name == "gpt-6-luna" or model_name.startswith("gpt-6-luna-"):
+                # Chat Completions tools require reasoning_effort="none" on Luna.
+                # Omit temperature: Luna only accepts the provider's default.
+                model_options = {"reasoning_effort": "none"}
+            else:
+                model_options = {"temperature": temperature}
             return ChatOpenAI(
                 api_key=settings.OPENAI_API_KEY,
                 model=model_name,
-                temperature=temperature,
+                **model_options,
             )
 
         case "anthropic":
