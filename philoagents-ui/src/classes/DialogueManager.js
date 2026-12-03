@@ -173,14 +173,21 @@ class DialogueManager {
       console.error('WebSocket error:', error);
       await this.fallbackToRegularApi();
     } finally {
+      WebSocketApiService.disconnect();
+      this.isStreaming = false;
       this.isTyping = false;
     }
   }
 
   async processWebSocketMessage() {
     await WebSocketApiService.connect();
+    let streamError = null;
 
     const callbacks = {
+      onError: (error) => {
+        streamError = error;
+        this.isStreaming = false;
+      },
       onMessage: () => {
         this.finishStreaming();
       },
@@ -215,8 +222,9 @@ class DialogueManager {
       await new Promise(resolve => setTimeout(resolve, 100));
     }
 
+    if (streamError) throw streamError;
+
     this.currentMessage = '';
-    WebSocketApiService.disconnect();
   }
 
   finishStreaming() {

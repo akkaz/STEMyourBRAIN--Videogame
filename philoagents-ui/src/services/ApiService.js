@@ -22,6 +22,7 @@ class ApiService {
     const url = `${this.apiUrl}${endpoint}`;
     const options = {
       method,
+      signal: AbortSignal.timeout(45000),
       headers: {
         'Content-Type': 'application/json',
       },
@@ -52,7 +53,7 @@ class ApiService {
   }
 
   getFallbackResponse(philosopher) {
-    return `I'm sorry, ${philosopher.name || 'the philosopher'} is unavailable at the moment. Please try again later.`;
+    return `${philosopher.name || 'Il personaggio'} non riesce a rispondere. Riprova tra poco.`;
   }
 
   async resetMemory() {

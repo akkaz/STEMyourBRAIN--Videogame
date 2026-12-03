@@ -12,7 +12,9 @@ class WebSocketApiService {
     this.messageCallbacks = new Map();
     this.connected = false;
     this.connectionPromise = null;
-    this.connectionTimeout = 10000;
+    this.connectionTimeout = 30000;
+    this.responseTimeout = 45000;
+    this.responseTimer = null;
   }
 
   determineWebSocketBaseUrl() {
@@ -66,13 +68,18 @@ class WebSocketApiService {
         console.error('WebSocket error:', error);
         clearTimeout(timeoutId);
         this.connectionPromise = null;
+        this.handleRequestError(new Error('Connessione alla chat interrotta.'));
         reject(error);
       };
 
       this.socket.onclose = () => {
         console.log('WebSocket connection closed');
+        clearTimeout(timeoutId);
         this.connected = false;
         this.connectionPromise = null;
+        const error = new Error('Connessione alla chat chiusa.');
+        this.handleRequestError(error);
+        reject(error);
       };
     });
 
@@ -80,11 +87,22 @@ class WebSocketApiService {
   }
 
   handleMessage(event) {
-    const data = JSON.parse(event.data);
+    let data;
+    try {
+      data = JSON.parse(event.data);
+    } catch (error) {
+      this.handleRequestError(error);
+      return;
+    }
 
     if (data.error) {
       console.error('WebSocket error:', data.error);
+      this.handleRequestError(new Error(data.error));
       return;
+    }
+
+    if (data.streaming === false || data.response !== undefined) {
+      this.clearResponseTimer();
     }
 
     if (data.streaming !== undefined) {
@@ -95,7 +113,7 @@ class WebSocketApiService {
       this.triggerCallback('chunk', data.chunk);
     }
 
-    if (data.response) {
+    if (data.response !== undefined) {
       this.triggerCallback('message', data.response);
     }
 
@@ -125,6 +143,9 @@ class WebSocketApiService {
       }
 
       this.registerCallbacks(callbacks);
+      this.responseTimer = setTimeout(() => {
+        this.handleRequestError(new Error('La chat non ha risposto in tempo.'));
+      }, this.responseTimeout);
 
       this.socket.send(JSON.stringify({
         message: message,
@@ -132,11 +153,18 @@ class WebSocketApiService {
       }));
     } catch (error) {
       console.error('Error sending message via WebSocket:', error);
-      return this.getFallbackResponse(philosopher);
+      this.clearResponseTimer();
+      throw error;
     }
   }
 
   registerCallbacks(callbacks) {
+    this.messageCallbacks.clear();
+
+    if (callbacks.onError) {
+      this.messageCallbacks.set('error', callbacks.onError);
+    }
+
     if (callbacks.onMessage) {
       this.messageCallbacks.set('message', callbacks.onMessage);
     }
@@ -160,11 +188,19 @@ class WebSocketApiService {
     }
   }
 
-  getFallbackResponse(philosopher) {
-    return "I'm so tired right now, I can't talk. I'm going to sleep now.";
+  clearResponseTimer() {
+    clearTimeout(this.responseTimer);
+    this.responseTimer = null;
+  }
+
+  handleRequestError(error) {
+    if (this.responseTimer === null) return;
+    this.clearResponseTimer();
+    this.triggerCallback('error', error);
   }
 
   disconnect() {
+    this.clearResponseTimer();
     if (this.socket) {
       this.socket.close();
       this.connected = false;
@@ -174,4 +210,4 @@ class WebSocketApiService {
   }
 }
 
-export default new WebSocketApiService(); 
+export default new WebSocketApiService();
